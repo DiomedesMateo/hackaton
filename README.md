@@ -59,7 +59,7 @@ SciTrace divide su trabajo en un **pipeline de auditoría automatizado (Backend 
 ## Stack Tecnológico
 
 - **Backend:** Python `>=3.11` (probado en 3.14), FastAPI, Uvicorn, PyMuPDF (`pymupdf`), Pillow, SciPy, Pandas, Matplotlib, Statsmodels, Scikit-learn, OpenPyXL, `rank-bm25`, SQLite (`aiosqlite`), cliente asíncrono compatible con OpenAI API.
-- **Frontend (opcional):** React 19, TypeScript, Vite (puerto `5173` con proxy `/api` → `http://127.0.0.1:8000`), Tailwind CSS v4, `@xyflow/react`, `pdfjs-dist`, SSE, `i18n` (ES/EN).
+- **Frontend:** React 19, TypeScript, Vite (puerto `5173` con proxy `/api` → `http://127.0.0.1:8000`), Tailwind CSS v4, `@xyflow/react`, `pdfjs-dist`, SSE, `i18n` (ES/EN).
 - **APIs Externas:** Proveedores LLM compatibles con OpenAI (Google AI Studio / Gemini, OpenAI, OpenRouter, Groq, Ollama/vLLM) y Crossref / OpenAlex / arXiv.
 
 ## Requisitos Previos

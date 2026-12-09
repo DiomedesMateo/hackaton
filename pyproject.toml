@@ -1,0 +1,36 @@
+[project]
+name = "scitrace"
+version = "0.1.0"
+description = "Sistema de IA para auditar artículos científicos y rastrear cada hallazgo hasta su evidencia original."
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "pydantic>=2.8",
+    "pydantic-settings",
+    "aiosqlite",
+    "httpx",
+    "pymupdf",
+    "pillow",
+    "scipy",
+    "pandas",
+    "matplotlib",
+    "statsmodels",
+    "scikit-learn",
+    "openpyxl",
+    "rank-bm25",
+    "openai",
+    "sse-starlette",
+    "python-multipart",
+    "pytest",
+    "pytest-asyncio",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["backend"]
+testpaths = ["backend/tests"]

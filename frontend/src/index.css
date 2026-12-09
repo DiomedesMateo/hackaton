@@ -1,0 +1,243 @@
+@import "tailwindcss";
+@import "@xyflow/react/dist/style.css";
+
+@theme {
+  --font-display: "Bricolage Grotesque", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: "Bricolage Grotesque", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+:root,
+[data-theme="light"] {
+  --bg-paper: #F8FAFC;
+  --bg-card: #FFFFFF;
+  --bg-subtle: #F1F5F9;
+  --bg-desk: #E8EEF5;
+
+  --text-ink: #0B1220;
+  --text-muted: #475569;
+  --text-faint: #64748B;
+
+  --border-hairline: #E2E8F0;
+  --border-strong: #CBD5E1;
+
+  --cobalt: #0369A1;
+  --cobalt-hover: #075985;
+  --cobalt-soft: #F0F9FF;
+  --cobalt-border: #BAE6FD;
+
+  --emerald: #047857;
+  --emerald-soft: #ECFDF5;
+  --emerald-border: #A7F3D0;
+
+  --amber: #B45309;
+  --amber-soft: #FFFBEB;
+  --amber-border: #FDE68A;
+
+  --crimson: #BE123C;
+  --crimson-soft: #FFF1F2;
+  --crimson-border: #FECDD3;
+
+  --shimmer-a: #F1F5F9;
+  --shimmer-b: #E2E8F0;
+
+  --bg-base: var(--bg-paper);
+  --bg-surface: var(--bg-card);
+  --bg-elevated: var(--bg-subtle);
+  --text-primary: var(--text-ink);
+  --text-secondary: var(--text-muted);
+  --border-subtle: var(--border-hairline);
+  --border-hover: var(--border-strong);
+  --accent: var(--cobalt);
+  --accent-hover: var(--cobalt-hover);
+  --accent-soft: var(--cobalt-soft);
+  --btn-primary-bg: #0369A1;
+  --btn-primary-text: #FFFFFF;
+  --btn-primary-hover: #075985;
+  --accent-green-text: var(--emerald);
+  --accent-amber-text: var(--amber);
+  --accent-red-text: var(--crimson);
+}
+
+[data-theme="dark"],
+.dark {
+  --bg-paper: #080C12;
+  --bg-card: #0F1520;
+  --bg-subtle: #161F2E;
+  --bg-desk: #0A0F18;
+
+  --text-ink: #F1F5F9;
+  --text-muted: #94A3B8;
+  --text-faint: #64748B;
+
+  --border-hairline: #1E293B;
+  --border-strong: #334155;
+
+  --cobalt: #38BDF8;
+  --cobalt-hover: #7DD3FC;
+  --cobalt-soft: rgba(56, 189, 248, 0.12);
+  --cobalt-border: rgba(56, 189, 248, 0.28);
+
+  --emerald: #34D399;
+  --emerald-soft: rgba(52, 211, 153, 0.12);
+  --emerald-border: rgba(52, 211, 153, 0.28);
+
+  --amber: #FBBF24;
+  --amber-soft: rgba(251, 191, 36, 0.12);
+  --amber-border: rgba(251, 191, 36, 0.28);
+
+  --crimson: #FB7185;
+  --crimson-soft: rgba(251, 113, 133, 0.12);
+  --crimson-border: rgba(251, 113, 133, 0.28);
+
+  --shimmer-a: #0F1520;
+  --shimmer-b: #161F2E;
+
+  --bg-base: var(--bg-paper);
+  --bg-surface: var(--bg-card);
+  --bg-elevated: var(--bg-subtle);
+  --text-primary: var(--text-ink);
+  --text-secondary: var(--text-muted);
+  --border-subtle: var(--border-hairline);
+  --border-hover: var(--border-strong);
+  --accent: var(--cobalt);
+  --accent-hover: var(--cobalt-hover);
+  --accent-soft: var(--cobalt-soft);
+  --btn-primary-bg: #0284C7;
+  --btn-primary-text: #FFFFFF;
+  --btn-primary-hover: #0369A1;
+  --accent-green-text: var(--emerald);
+  --accent-amber-text: var(--amber);
+  --accent-red-text: var(--crimson);
+}
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+    font-family: var(--font-sans);
+    letter-spacing: -0.006em;
+    background-color: var(--bg-paper);
+    color: var(--text-ink);
+    transition: background-color 200ms ease, color 200ms ease, border-color 200ms ease;
+  }
+
+  #root {
+    height: 100%;
+    background-color: var(--bg-paper);
+    transition: background-color 200ms ease, color 200ms ease, border-color 200ms ease;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-style: normal;
+    text-wrap: balance;
+    letter-spacing: -0.025em;
+    line-height: 1.15;
+  }
+
+  .font-display,
+  .font-serif {
+    font-family: var(--font-display);
+    font-style: normal;
+  }
+
+  .font-mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible {
+    outline: 2px solid var(--cobalt);
+    outline-offset: 2px;
+  }
+}
+
+.calibrated-dot-grid {
+  background-image: radial-gradient(var(--border-strong) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+}
+
+@keyframes forensicShimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.shimmer-skeleton,
+.shimmer-skeleton-light {
+  background: linear-gradient(
+    90deg,
+    var(--shimmer-a) 25%,
+    var(--shimmer-b) 50%,
+    var(--shimmer-a) 75%
+  );
+  background-size: 200% 100%;
+  animation: forensicShimmer 1.8s ease-in-out infinite;
+}
+
+.react-flow__controls {
+  background: var(--bg-card);
+  border: 1px solid var(--border-hairline);
+  border-radius: 0.5rem;
+  overflow: hidden;
+  box-shadow: none;
+}
+
+.react-flow__controls-button {
+  background: var(--bg-card);
+  border-bottom: 1px solid var(--border-hairline);
+  fill: var(--text-muted);
+  color: var(--text-muted);
+  transition: background-color 150ms ease, fill 150ms ease;
+}
+
+.react-flow__controls-button:hover {
+  background: var(--bg-subtle);
+  fill: var(--text-ink);
+}
+
+.react-flow__attribution {
+  display: none;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.25);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.45);
+}

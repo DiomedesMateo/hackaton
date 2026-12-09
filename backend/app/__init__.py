@@ -1,0 +1,1 @@
+"""SciTrace backend application package."""

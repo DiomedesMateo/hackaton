@@ -1,0 +1,35 @@
+# Secrets & local env
+.env
+.env.local
+.env.*.local
+
+# Local database, uploads & cache
+data/
+salida/
+audit_output/
+*.db
+*.sqlite
+*.sqlite3
+
+# Python / uv
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+
+# Frontend / Node
+node_modules/
+dist/
+.vite/
+
+# OS & IDEs
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+frontend/node_modules/
+frontend/dist/

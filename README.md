@@ -8,100 +8,73 @@ SciTrace divide su trabajo en un **pipeline de auditoría automatizado (Backend 
 
 ### 1. Módulos de Auditoría y Análisis (Backend)
 
-* **Extracción de Hallazgos Verificables (`claim_extractor.py`):**
+- **Extracción de Hallazgos Verificables (`claim_extractor.py`):**
+  - Identifica automáticamente las afirmaciones científicas principales (*claims*) del manuscrito con contexto etiquetado `[p. N]`, cita literal exacta en su idioma original, sección y número de página, e incluye reparación automática de citas no localizadas.
+  - Soporta **extracción multi-ventana (*chunking*)**: los artículos cortos se procesan en una sola llamada LLM, mientras que los manuscritos largos (`>32,000` caracteres o `>6` tablas) se dividen hasta en 3 ventanas con ancla de título y resumen, deduplicando hallazgos sin fusionar cifras distintas.
 
-  * Identifica automáticamente las afirmaciones científicas principales (*claims*) del manuscrito con contexto etiquetado `[p. N]`, cita literal exacta en su idioma original, sección y número de página, e incluye reparación automática de citas no localizadas.
+- **Rastreo de Citas y Análisis de Deriva (`tracer.py`, `drift_analyzer.py`, `graph_builder.py`):**
+  - Rastrea de forma recursiva las referencias citadas vía OpenAlex y arXiv (*multi-hop tracing*) con búsqueda BM25 y filtro bilingüe anti-homónimos (bloquea fechas futuras y dominios científicos disjuntos).
+  - Detecta *Citation Drift* (integrado en la llamada de verificación para ahorrar llamadas y latencia) y construye un grafo de proveniencia interactivo.
 
-  * Soporta **extracción multi-ventana (*chunking*)**: los artículos cortos se procesan en una sola llamada LLM, mientras que los manuscritos largos (`>32,000` caracteres o `>6` tablas) se dividen hasta en 3 ventanas con ancla de título y resumen, deduplicando hallazgos sin fusionar cifras distintas.
+- **Verificación de Evidencia y *Grounding* Anti-Alucinaciones (`verifier.py`, `grounding.py`):**
+  - Contrasta cada afirmación contra la evidencia interna del artículo, los resultados recalculados de datos/código o fuentes externas resueltas. Incluye **guarda determinista de paywall**: si una fuente externa solo dispone de *abstract* (`from_abstract_only=True`) y el LLM emite `MISATTRIBUTED`, se degrada automáticamente a `UNVERIFIABLE` (`Cannot be assessed`).
+  - Verifica citas raíz, citas internas de evidencia, citas externas, rangos `p. N` y referencias `archivo:línea` (`[UNVERIFIED LOCATION]`) exigiendo **fidelidad numérica en la cita completa**. Cuando autocorrige una página desplazada, actualiza también la sección real y resincroniza `verdict.primary_page` / `verdict.primary_section` para que la tabla del dossier, `result.json` y el Apéndice coincidan siempre. Cualquier afirmación (`Verified` o `Contradicted`) con cita no verificada se degrada a `Cannot be assessed`.
+  - Clasifica cada hallazgo en los 3 veredictos canónicos de rúbrica: **`Verified`**, **`Contradicted`** o **`Cannot be assessed`** (conservando en el apéndice y JSON la taxonomía detallada `SUPPORTED`, `OVERGENERALIZED`, `CONTRADICTED`, `MISATTRIBUTED`, `RETRACTED`, `UNVERIFIABLE`).
 
-* **Rastreo de Citas y Análisis de Deriva (`tracer.py`, `drift_analyzer.py`, `graph_builder.py`):**
+- **Verificación Determinista Tabla vs. Texto (`table_text_check.py`):**
+  - Compara automáticamente valores numéricos, porcentajes, tamaños muestrales (`N`) y dirección/signo entre la prosa y las tablas Markdown extraídas del PDF, soportando punto decimal anglosajón y coma decimal europea/española (`normalize_locale_decimals`).
 
-  * Rastrea de forma recursiva las referencias citadas vía OpenAlex y arXiv (*multi-hop tracing*) con búsqueda BM25 y filtro bilingüe anti-homónimos (bloquea fechas futuras y dominios científicos disjuntos).
+- **Chequeo Estadístico y Tamaño del Efecto (`stats_check.py`, `effect_size.py`):**
+  - Recalcula *p-values* reportados (`z`, `t(df)`, `F(df1, df2)`, `χ²(df)`) mediante `scipy.stats` respetando redondeo, alerta errores de decisión que cruzan `α = 0.05`, verifica fracciones `X% (k/N)` y GRIM estricto (`n < 100`), y calcula tamaños del efecto (Cohen's *d*, Hedges' *g*, OR, RR, *r*) en prosa y tablas marcando resultados estadísticamente significativos pero triviales (`significant_but_trivial`).
 
-  * Detecta *Citation Drift* (integrado en la llamada de verificación para ahorrar llamadas y latencia) y construye un grafo de proveniencia interactivo.
+- **Verificación de Retractaciones (`retraction_check.py`):**
+  - Consulta hasta 60 DOIs únicos por manuscrito mediante búsquedas por lotes en OpenAlex (1–3 peticiones HTTP) más respaldo dirigido en Crossref (`update-to`, `updated-by`, `is-retracted-by`, `is-expression-of-concern-by`) con caché persistente en disco.
 
-* **Verificación de Evidencia y *Grounding* Anti-Alucinaciones (`verifier.py`, `grounding.py`):**
+- **Re-Análisis de Datos y Ejecución de Código en Sandbox (`data_profiler.py`, `analysis_runner.py`, `supplement_analyzer.py`):**
+  - Perfila archivos `.csv`, `.tsv` y `.xlsx` **multi-hoja (hasta 6 hojas)** con autodetección de delimitadores y **recalcula pruebas estadísticas directamente sobre los datos crudos**: Welch's *t*-test, Mann-Whitney U, Cohen's *d* / Hedges' *g*, ANOVA de una vía, correlaciones Pearson/Spearman, tablas de contingencia 2×2 (Fisher exact / Chi² con OR y RR), filas duplicadas, *outliers* >5 SD y colinealidad/leakage (`|r| >= 0.995`).
+  - Ejecuta scripts seguros `.py`, `.ipynb` (filtrando magics `%`/`!`) y `.R` (si `Rscript` está instalado) dentro de un **sandbox temporal aislado** (sin red, sin subprocesos, sin escrituras fuera del sandbox, sin claves API en el entorno y con timeouts de 15s/script y 40s totales), además de auditar código estáticamente por número de línea (`archivo:línea`) para detectar fuga de datos (*data leakage*), `p/2`, drops *hardcoded* y semillas faltantes.
 
-  * Contrasta cada afirmación contra la evidencia interna del artículo, los resultados recalculados de datos/código o fuentes externas resueltas. Incluye **guarda determinista de paywall**: si una fuente externa solo dispone de *abstract* (`from_abstract_only=True`) y el LLM emite `MISATTRIBUTED`, se degrada automáticamente a `UNVERIFIABLE` (`Cannot be assessed`).
+- **Auditoría Visual Multimodal de Figuras — Opcional (`figure_auditor.py`):**
+  - Desactivada por defecto (`SCITRACE_ENABLE_VISION_FIGURES=0`) para preservar bajo costo y latencia; al activarla (`1`), inspecciona en una sola llamada multimodal figuras únicas buscando ejes truncados, proporciones imposibles y contradicciones texto-gráfico.
 
-  * Verifica citas raíz, citas internas de evidencia, citas externas, rangos `p. N` y referencias `archivo:línea` (`[UNVERIFIED LOCATION]`) exigiendo **fidelidad numérica en la cita completa**. Cuando autocorrige una página desplazada, actualiza también la sección real y resincroniza `verdict.primary_page` / `verdict.primary_section` para que la tabla del dossier, `result.json` y el Apéndice coincidan siempre. Cualquier afirmación (`Verified` o `Contradicted`) con cita no verificada se degrada a `Cannot be assessed`.
-
-  * Clasifica cada hallazgo en los 3 veredictos canónicos de rúbrica: **`Verified`**, **`Contradicted`** o **`Cannot be assessed`** (conservando en el apéndice y JSON la taxonomía detallada `SUPPORTED`, `OVERGENERALIZED`, `CONTRADICTED`, `MISATTRIBUTED`, `RETRACTED`, `UNVERIFIABLE`).
-
-* **Verificación Determinista Tabla vs. Texto (`table_text_check.py`):**
-
-  * Compara automáticamente valores numéricos, porcentajes, tamaños muestrales (`N`) y dirección/signo entre la prosa y las tablas Markdown extraídas del PDF, soportando punto decimal anglosajón y coma decimal europea/española (`normalize_locale_decimals`).
-
-* **Chequeo Estadístico y Tamaño del Efecto (`stats_check.py`, `effect_size.py`):**
-
-  * Recalcula *p-values* reportados (`z`, `t(df)`, `F(df1, df2)`, `χ²(df)`) mediante `scipy.stats` respetando redondeo, alerta errores de decisión que cruzan `α = 0.05`, verifica fracciones `X% (k/N)` y GRIM estricto (`n < 100`), y calcula tamaños del efecto (Cohen's *d*, Hedges' *g*, OR, RR, *r*) en prosa y tablas marcando resultados estadísticamente significativos pero triviales (`significant_but_trivial`).
-
-* **Verificación de Retractaciones (`retraction_check.py`):**
-
-  * Consulta hasta 60 DOIs únicos por manuscrito mediante búsquedas por lotes en OpenAlex (1–3 peticiones HTTP) más respaldo dirigido en Crossref (`update-to`, `updated-by`, `is-retracted-by`, `is-expression-of-concern-by`) con caché persistente en disco.
-
-* **Re-Análisis de Datos y Ejecución de Código en Sandbox (`data_profiler.py`, `analysis_runner.py`, `supplement_analyzer.py`):**
-
-  * Perfila archivos `.csv`, `.tsv` y `.xlsx` **multi-hoja (hasta 6 hojas)** con autodetección de delimitadores y **recalcula pruebas estadísticas directamente sobre los datos crudos**: Welch's *t*-test, Mann-Whitney U, Cohen's *d* / Hedges' *g*, ANOVA de una vía, correlaciones Pearson/Spearman, tablas de contingencia 2×2 (Fisher exact / Chi² con OR y RR), filas duplicadas, *outliers* >5 SD y colinealidad/leakage (`|r| >= 0.995`).
-
-  * Ejecuta scripts seguros `.py`, `.ipynb` (filtrando magics `%`/`!`) y `.R` (si `Rscript` está instalado) dentro de un **sandbox temporal aislado** (sin red, sin subprocesos, sin escrituras fuera del sandbox, sin claves API en el entorno y con timeouts de 15s/script y 40s totales), además de auditar código estáticamente por número de línea (`archivo:línea`) para detectar fuga de datos (*data leakage*), `p/2`, drops *hardcoded* y semillas faltantes.
-
-* **Auditoría Visual Multimodal de Figuras — Opcional (`figure_auditor.py`):**
-
-  * Desactivada por defecto (`SCITRACE_ENABLE_VISION_FIGURES=0`) para preservar bajo costo y latencia; al activarla (`1`), inspecciona en una sola llamada multimodal figuras únicas buscando ejes truncados, proporciones imposibles y contradicciones texto-gráfico.
-
-* **Generación de Dossier, *Red-Teaming* y Recomendación Editorial (`dossier_builder.py`, `report_builder.py`):**
-
-  * Ejecuta una segunda pasada *Devil's Advocate* (*red-teaming*) + auditoría global verificada (incluyendo detección determinista de paginación bibliográfica clonada), calcula el **Fidelity Score** (0–100) y emite la recomendación editorial (*Accept*, *Minor revision*, *Major revision*, *Reject*).
-
-  * Exporta expedientes individuales o por lotes (`.zip`) en **Markdown (`.md`)** y **JSON** con telemetría de tokens, costo estimado y manifiesto `SHA-256`.
+- **Generación de Dossier, *Red-Teaming* y Recomendación Editorial (`dossier_builder.py`, `report_builder.py`):**
+  - Ejecuta una segunda pasada *Devil's Advocate* (*red-teaming*) + auditoría global verificada (incluyendo detección determinista de paginación bibliográfica clonada), calcula el **Fidelity Score** (0–100) y emite la recomendación editorial (*Accept*, *Minor revision*, *Major revision*, *Reject*).
+  - Exporta expedientes individuales o por lotes (`.zip`) en **Markdown (`.md`)** y **JSON** con telemetría de tokens, costo estimado y manifiesto `SHA-256`.
 
 ### 2. Herramientas Forenses y de Ciberseguridad
 
-* **Ingesta Segura y Sanitización (`security_ingest.py`):** Valida cabeceras reales de archivo (*magic bytes*), límites de tamaño/páginas, protección contra *path traversal* / *zip slip* y detección de PDFs escaneados sin texto seleccionable (generando un dossier válido `Cannot be assessed` sin fallar).
-
-* **Detección de Texto Oculto, Acciones Peligrosas e Inyección de Prompts (`forensics.py`):** Calcula `SHA-256` del PDF y suplementos, detecta acciones embebidas (`/JS`, `/JavaScript`, `/OpenAction`, `/Launch`), texto invisible (fuentes `<2.5pt` o fuera de márgenes) y frases de *prompt injection* dirigidas a revisores IA.
-
-* **Detección de Imágenes Duplicadas (`forensics.py`):** Analiza imágenes incrustadas mediante hashes perceptuales (`dHash` 64-bit con `Pillow` y clustering Union-Find) para alertar sobre figuras/paneles duplicados ignorando logos repetidos en ≥3 páginas.
-
-* **Puerta Estática AST de Seguridad (`forensics.py`, `analysis_runner.py`):** Inspecciona scripts `.py`/`.ipynb`/`.R` sin ejecutarlos para detectar llamadas peligrosas (`eval`, `exec`, `subprocess`, red, `pickle.loads`, `system`) antes de permitir su ejecución en el sandbox.
+- **Ingesta Segura y Sanitización (`security_ingest.py`):** Valida cabeceras reales de archivo (*magic bytes*), límites de tamaño/páginas, protección contra *path traversal* / *zip slip* y detección de PDFs escaneados sin texto seleccionable (generando un dossier válido `Cannot be assessed` sin fallar).
+- **Detección de Texto Oculto, Acciones Peligrosas e Inyección de Prompts (`forensics.py`):** Calcula `SHA-256` del PDF y suplementos, detecta acciones embebidas (`/JS`, `/JavaScript`, `/OpenAction`, `/Launch`), texto invisible (fuentes `<2.5pt` o fuera de márgenes) y frases de *prompt injection* dirigidas a revisores IA.
+- **Detección de Imágenes Duplicadas (`forensics.py`):** Analiza imágenes incrustadas mediante hashes perceptuales (`dHash` 64-bit con `Pillow` y clustering Union-Find) para alertar sobre figuras/paneles duplicados ignorando logos repetidos en ≥3 páginas.
+- **Puerta Estática AST de Seguridad (`forensics.py`, `analysis_runner.py`):** Inspecciona scripts `.py`/`.ipynb`/`.R` sin ejecutarlos para detectar llamadas peligrosas (`eval`, `exec`, `subprocess`, red, `pickle.loads`, `system`) antes de permitir su ejecución en el sandbox.
 
 ### 3. Herramientas de la Interfaz Web (Frontend — Opcional)
 
-* **Carga Individual y por Lotes (`PaperUploader`, `CollectionSummaryModal`):** Permite auditar manuscritos individuales, buscar por DOI/arXiv o procesar lotes de hasta 10 PDFs con persistencia en SQLite y exportación `.zip`.
-
-* **Progreso en Tiempo Real (`TraceProgressBar`):** Transmite cada fase mediante *Server-Sent Events (SSE)* con *polling* REST de respaldo.
-
-* **Visor Interactivo de PDF con Resaltado (`PdfHighlightViewer`):** Navega a la página exacta y resalta la cita literal al hacer clic en cualquier hallazgo en `ClaimsSidebar`.
-
-* **Comparador de Evidencia, Línea de Tiempo y Grafo (`EvidenceDiffView`, `DriftTimeline`, `ProvenanceGraph`):** Contrasta cada afirmación contra su evidencia primaria, permite desbloquear fuentes bajo paywall subiendo su PDF manualmente y visualiza el árbol de citas en React Flow.
-
-* **Soporte Multilingüe y Temas (`i18n`, `ThemeToggle`):** Interfaz en español e inglés con modo claro y oscuro.
+- **Carga Individual y por Lotes (`PaperUploader`, `CollectionSummaryModal`):** Permite auditar manuscritos individuales, buscar por DOI/arXiv o procesar lotes de hasta 10 PDFs con persistencia en SQLite y exportación `.zip`.
+- **Progreso en Tiempo Real (`TraceProgressBar`):** Transmite cada fase mediante *Server-Sent Events (SSE)* con *polling* REST de respaldo.
+- **Visor Interactivo de PDF con Resaltado (`PdfHighlightViewer`):** Navega a la página exacta y resalta la cita literal al hacer clic en cualquier hallazgo en `ClaimsSidebar`.
+- **Comparador de Evidencia, Línea de Tiempo y Grafo (`EvidenceDiffView`, `DriftTimeline`, `ProvenanceGraph`):** Contrasta cada afirmación contra su evidencia primaria, permite desbloquear fuentes bajo paywall subiendo su PDF manualmente y visualiza el árbol de citas en React Flow.
+- **Soporte Multilingüe y Temas (`i18n`, `ThemeToggle`):** Interfaz en español e inglés con modo claro y oscuro.
 
 ## Stack Tecnológico
 
-* **Backend:** Python `>=3.11` (probado en 3.14), FastAPI, Uvicorn, PyMuPDF (`pymupdf`), Pillow, SciPy, Pandas, Matplotlib, Statsmodels, Scikit-learn, OpenPyXL, `rank-bm25`, SQLite (`aiosqlite`), cliente asíncrono compatible con OpenAI API.
-
-* **Frontend (opcional):** React 19, TypeScript, Vite (puerto `5173` con proxy `/api` → `http://127.0.0.1:8000`), Tailwind CSS v4, `@xyflow/react`, `pdfjs-dist`, SSE, `i18n` (ES/EN).
-
-* **APIs Externas:** Proveedores LLM compatibles con OpenAI (Google AI Studio / Gemini, OpenAI, OpenRouter, Groq, Ollama/vLLM) y Crossref / OpenAlex / arXiv.
+- **Backend:** Python `>=3.11` (probado en 3.14), FastAPI, Uvicorn, PyMuPDF (`pymupdf`), Pillow, SciPy, Pandas, Matplotlib, Statsmodels, Scikit-learn, OpenPyXL, `rank-bm25`, SQLite (`aiosqlite`), cliente asíncrono compatible con OpenAI API.
+- **Frontend (opcional):** React 19, TypeScript, Vite (puerto `5173` con proxy `/api` → `http://127.0.0.1:8000`), Tailwind CSS v4, `@xyflow/react`, `pdfjs-dist`, SSE, `i18n` (ES/EN).
+- **APIs Externas:** Proveedores LLM compatibles con OpenAI (Google AI Studio / Gemini, OpenAI, OpenRouter, Groq, Ollama/vLLM) y Crossref / OpenAlex / arXiv.
 
 ## Requisitos Previos
 
-* **Python `>=3.11`** (requerido).
-
-* **Node.js `>=18`** y `npm` (solo si vas a usar la interfaz web; el CLI no requiere Node.js).
-
-* **`Rscript`** (opcional, solo para ejecutar suplementos `.R` en el sandbox).
-
-* Una clave de API válida de un proveedor LLM (Google AI Studio / Gemini, OpenAI, OpenRouter o Groq).
+- **Python `>=3.11`** (requerido).
+- **Node.js `>=18`** y `npm` (solo si vas a usar la interfaz web; el CLI no requiere Node.js).
+- **`Rscript`** (opcional, solo para ejecutar suplementos `.R` en el sandbox).
+- Una clave de API válida de un proveedor LLM (Google AI Studio / Gemini, OpenAI, OpenRouter o Groq).
 
 ## Instalación
 
 ### 1. Acceder al directorio del proyecto
 
 ```powershell
-cd C:\ruta\a\hackaton-main
+cd "<ruta\a\hackaton-main>"
 ```
 
 ### 2. Configurar el Backend (Python)
@@ -113,7 +86,7 @@ Las dependencias están sincronizadas en `pyproject.toml`, `uv.lock` y `requirem
 **Windows (PowerShell):**
 
 ```powershell
-py -3.14 -m venv .venv
+py -3 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -c "import tomllib, subprocess, sys; deps = tomllib.load(open('pyproject.toml','rb'))['project']['dependencies']; subprocess.check_call([sys.executable, '-m', 'pip', 'install', *deps])"
 ```
@@ -254,22 +227,28 @@ DATA_DIR=./data
 
 ### Opción 1: Un solo comando sobre cualquier carpeta de paper (CLI — Sin navegador ni Node.js)
 
-Audita automáticamente un PDF suelto, una carpeta de paper (con subcarpetas `data/`/`code/` y PDFs suplementarios como `supplement`, `appendix`, `cover_letter`, `erratum`, `rebuttal`, `codebook`) o una colección completa de varios artículos:
+Audita automáticamente una carpeta de paper (con subcarpetas `data/`/`code/` y PDFs suplementarios como `supplement`, `appendix`, `cover_letter`, `erratum`, `rebuttal`, `codebook`) o una colección completa de varios artículos:
 
 ```powershell
-# Windows (PowerShell)
-.\.venv\Scripts\python.exe scripts\audit_folder.py .\ruta\carpeta_del_paper --output .\salida --lang en
+# Windows (PowerShell) — con rutas relativas o absolutas (sin poner "." delante de C:\)
+.\.venv\Scripts\python.exe scripts\audit_folder.py "<ruta\a\carpeta_del_paper>" --output "<ruta\de\salida>" --lang en
+
+# Reporte en español
+.\.venv\Scripts\python.exe scripts\audit_folder.py "<ruta\a\carpeta_del_paper>" --output "<ruta\de\salida>" --lang es
+
+# Ejemplo con ruta absoluta en Descargas
+.\.venv\Scripts\python.exe scripts\audit_folder.py "C:\Users\Usuario\Downloads\paper_audit" --output "C:\Users\Usuario\Downloads\salida_paper" --lang es
 ```
 
 ```bash
 # Linux / macOS
-./.venv/bin/python scripts/audit_folder.py ./path/to/paper_folder --output ./out --lang en
+./.venv/bin/python scripts/audit_folder.py "./path/to/paper_folder" --output "./out" --lang en
 ```
 
 Genera en `--output`:
-* `dossier.md`: Review Dossier completo de 7 secciones con veredictos **`Verified`** / **`Contradicted`** / **`Cannot be assessed`**, citas trazables, telemetría de velocidad/costo y apéndice literal.
-* `result.json`: salida estructurada completa (claims, veredictos, grafo, auditorías deterministas/sandbox/grounding, `usage` con tokens y costo estimado USD, y `cli_metadata`).
-* `manifest_sha256.json` (y `collection_summary.md` cuando hay múltiples papers).
+- `dossier.md`: Review Dossier completo de 7 secciones con veredictos **`Verified`** / **`Contradicted`** / **`Cannot be assessed`**, citas trazables, telemetría de velocidad/costo y apéndice literal.
+- `result.json`: salida estructurada completa (claims, veredictos, grafo, auditorías deterministas/sandbox/grounding, `usage` con tokens y costo estimado USD, y `cli_metadata`).
+- `manifest_sha256.json` (y `collection_summary.md` cuando hay múltiples papers).
 
 Opciones útiles: `--mode auto|single|collection`, `--lang en|es`, `--max-hops 2`, `--max-claims 10`, `--no-exec` (desactiva ejecución en sandbox manteniendo auditoría estática y de datos), `--db <ruta>`, `--quiet`.
 
@@ -309,9 +288,9 @@ Para ejecutar las 92 pruebas unitarias y E2E con `pytest`:
 ## Decisiones de Diseño, Rendimiento y Fallo Documentado
 
 ### Decisiones de Diseño Clave
-* **Re-análisis determinista y sandbox antes del LLM (cero alucinaciones aritméticas y bajo costo):** todas las pruebas estadísticas (`StatCheck`, `GRIM`), el cruce texto–tablas, los tamaños de efecto, el perfilado y re-cálculo estadístico de datasets (`.csv`/`.tsv`/`.xlsx`), la ejecución aislada de scripts en sandbox, la auditoría forense (`SHA-256`, `dHash`, AST, *prompt injection*) y las retractaciones por lotes se ejecutan en Python en paralelo (`asyncio.gather`) antes de llamar al LLM a costo `$0`.
-* **Grounding post-LLM anti-citas fabricadas y guarda de incertidumbre:** tras generar el dossier, `grounding.py` verifica fidelidad numérica en citas raíz, internas y externas, valida páginas y referencias `archivo:línea`, sincroniza página y sección corregidas entre tabla, JSON y apéndice, y degrada cualquier cita no verificada (así como `MISATTRIBUTED` basados solo en *abstract* bajo paywall) a **`Cannot be assessed`**. Ante PDFs escaneados o caídas totales del LLM, siempre produce un dossier determinista válido en lugar de fallar en blanco.
-* **Local, rápido y reproducible sin infraestructura pesada:** SQLite asíncrono + caché en disco + CLI multiplataforma (`scripts/audit_folder.py`) permiten auditar cualquier carpeta con un solo comando sin Docker ni servicios externos.
+- **Re-análisis determinista y sandbox antes del LLM (cero alucinaciones aritméticas y bajo costo):** todas las pruebas estadísticas (`StatCheck`, `GRIM`), el cruce texto–tablas, los tamaños de efecto, el perfilado y re-cálculo estadístico de datasets (`.csv`/`.tsv`/`.xlsx`), la ejecución aislada de scripts en sandbox, la auditoría forense (`SHA-256`, `dHash`, AST, *prompt injection*) y las retractaciones por lotes se ejecutan en Python en paralelo (`asyncio.gather`) antes de llamar al LLM a costo `$0`.
+- **Grounding post-LLM anti-citas fabricadas y guarda de incertidumbre:** tras generar el dossier, `grounding.py` verifica fidelidad numérica en citas raíz, internas y externas, valida páginas y referencias `archivo:línea`, sincroniza página y sección corregidas entre tabla, JSON y apéndice, y degrada cualquier cita no verificada (así como `MISATTRIBUTED` basados solo en *abstract* bajo paywall) a **`Cannot be assessed`**. Ante PDFs escaneados o caídas totales del LLM, siempre produce un dossier determinista válido en lugar de fallar en blanco.
+- **Local, rápido y reproducible sin infraestructura pesada:** SQLite asíncrono + caché en disco + CLI multiplataforma (`scripts/audit_folder.py`) permiten auditar cualquier carpeta con un solo comando sin Docker ni servicios externos.
 
 ### Velocidad y Costo Medidos
 
@@ -321,24 +300,17 @@ Para ejecutar las 92 pruebas unitarias y E2E con `pytest`:
 | Pipeline completo (`gemini-3.5-flash-lite`, concurrencia `3`) | `25s – 50s` *(hasta ~75s con PDFs externos lentos)* | `30,000 – 60,000` | `$0.005 – $0.010` |
 
 ### Caso de Fallo Documentado (*Documented Failure*)
-* **Escenario:** En manuscritos donde los resultados principales se presentan **únicamente dentro de gráficas rasterizadas** (imágenes PNG/JPEG incrustadas sin tabla numérica ni dataset adjunto) o en **páginas escaneadas sin capa OCR**, el parser basado en texto y geometría (`PyMuPDF`) no puede leer valores codificados solo en píxeles.
-* **Comportamiento observado:** En nuestro manuscrito de prueba con gráfica rasterizada (*"Optical Imaging Study Without Tables"*, `raster_plot_paper.pdf`), `table_text_check.py` detectó `0` tablas y `data_profiler.py` `0` datasets; las afirmaciones dependientes de ese gráfico no pudieron confirmarse ni refutarse.
-* **Causa raíz y mitigación:** Mantenemos desactivada por defecto la auditoría multimodal de figuras (`SCITRACE_ENABLE_VISION_FIGURES=0`, disponible de forma opcional vía `figure_auditor.py`) para preservar velocidad y un costo `< $0.01/paper`. Como mitigación, SciTrace detecta PDFs de baja densidad/escaneados, registra la falta de tablas/datos en `Reporting Gaps -> Missing Information`, prohíbe inferir cifras de gráficos ilegibles y etiqueta esos hallazgos honestamente como **`Cannot be assessed`**.
+- **Escenario:** En manuscritos donde los resultados principales se presentan **únicamente dentro de gráficas rasterizadas** (imágenes PNG/JPEG incrustadas sin tabla numérica ni dataset adjunto) o en **páginas escaneadas sin capa OCR**, el parser basado en texto y geometría (`PyMuPDF`) no puede leer valores codificados solo en píxeles.
+- **Comportamiento observado:** En nuestro manuscrito de prueba con gráfica rasterizada (*"Optical Imaging Study Without Tables"*, `raster_plot_paper.pdf`), `table_text_check.py` detectó `0` tablas y `data_profiler.py` `0` datasets; las afirmaciones dependientes de ese gráfico no pudieron confirmarse ni refutarse.
+- **Causa raíz y mitigación:** Mantenemos desactivada por defecto la auditoría multimodal de figuras (`SCITRACE_ENABLE_VISION_FIGURES=0`, disponible de forma opcional vía `figure_auditor.py`) para preservar velocidad y un costo `< $0.01/paper`. Como mitigación, SciTrace detecta PDFs de baja densidad/escaneados, registra la falta de tablas/datos en `Reporting Gaps -> Missing Information`, prohíbe inferir cifras de gráficos ilegibles y etiqueta esos hallazgos honestamente como **`Cannot be assessed`**.
 
 ## Solución de Problemas Comunes
 
-* **`Error: Multiple top-level packages discovered in a flat-layout: ['backend', 'frontend']`:** Ocurre si ejecutas `pip install -e .`. Usa `uv sync` o `pip install -r requirements.txt` indicados en la sección de instalación.
-
-* **`No module named pip` al usar `.\.venv\Scripts\python.exe -m pip`:** Ocurre cuando `.venv` fue creado con `uv` (que no incluye `pip` por defecto). Usa `uv sync` o `uv pip install -r requirements.txt`, o habilita `pip` con `.\.venv\Scripts\python.exe -m ensurepip --upgrade`.
-
-* **`start_lan.ps1 no está firmado digitalmente` (`UnauthorizedAccess`):** Ejecuta el script con `powershell -ExecutionPolicy Bypass -File .\start_lan.ps1` o habilita la sesión actual con `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`.
-
-* **`"vite" no se reconoce como un comando interno o externo`:** Entra a la carpeta `frontend` y ejecuta `npm install` antes de correr `npm run dev`.
-
-* **`Error code: 503` (Google AI Studio / Gemini):** Saturación temporal en los servidores gratuitos de Google. Espera unos segundos a que actúen los reintentos automáticos, baja `SCITRACE_LLM_CONCURRENCY=1` o usa temporalmente OpenRouter/Groq.
-
-* **`Error code: 402 - This request requires more credits` (OpenRouter):** Tu saldo en OpenRouter no cubre la reserva de tokens del modelo configurado en `LLM_STRONG_MODEL`. Cambia a `google/gemini-3.5-flash-lite` o `openai/gpt-4o-mini`.
-
-* **`Error code: 404 - no provider serves this model anymore` (OpenRouter):** El ID del modelo fue retirado. Consulta los modelos activos con `(Invoke-RestMethod "https://openrouter.ai/api/v1/models").data.id`.
-
-* **`Error code: 429 - Rate limit reached` (Groq):** Normal en documentos medianos o largos bajo el plan gratuito. SciTrace espera automáticamente el tiempo solicitado por Groq y reintenta; mantén `SCITRACE_LLM_CONCURRENCY=1`.
+- **`Error: Multiple top-level packages discovered in a flat-layout: ['backend', 'frontend']`:** Ocurre si ejecutas `pip install -e .`. Usa `uv sync` o `pip install -r requirements.txt` indicados en la sección de instalación.
+- **`No module named pip` al usar `.\.venv\Scripts\python.exe -m pip`:** Ocurre cuando `.venv` fue creado con `uv` (que no incluye `pip` por defecto). Usa `uv sync` o `uv pip install -r requirements.txt`, o habilita `pip` con `.\.venv\Scripts\python.exe -m ensurepip --upgrade`.
+- **`start_lan.ps1 no está firmado digitalmente` (`UnauthorizedAccess`):** Ejecuta el script con `powershell -ExecutionPolicy Bypass -File .\start_lan.ps1` o habilita la sesión actual con `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`.
+- **`"vite" no se reconoce como un comando interno o externo`:** Entra a la carpeta `frontend` y ejecuta `npm install` antes de correr `npm run dev`.
+- **`Error code: 503` (Google AI Studio / Gemini):** Saturación temporal en los servidores gratuitos de Google. Espera unos segundos a que actúen los reintentos automáticos, baja `SCITRACE_LLM_CONCURRENCY=1` o usa temporalmente OpenRouter/Groq.
+- **`Error code: 402 - This request requires more credits` (OpenRouter):** Tu saldo en OpenRouter no cubre la reserva de tokens del modelo configurado en `LLM_STRONG_MODEL`. Cambia a `google/gemini-3.5-flash-lite` o `openai/gpt-4o-mini`.
+- **`Error code: 404 - no provider serves this model anymore` (OpenRouter):** El ID del modelo fue retirado. Consulta los modelos activos con `(Invoke-RestMethod "https://openrouter.ai/api/v1/models").data.id`.
+- **`Error code: 429 - Rate limit reached` (Groq):** Normal en documentos medianos o largos bajo el plan gratuito. SciTrace espera automáticamente el tiempo solicitado por Groq y reintenta; mantén `SCITRACE_LLM_CONCURRENCY=1`.

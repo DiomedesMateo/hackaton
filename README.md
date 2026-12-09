@@ -230,13 +230,13 @@ DATA_DIR=./data
 Audita automáticamente una carpeta de paper (con subcarpetas `data/`/`code/` y PDFs suplementarios como `supplement`, `appendix`, `cover_letter`, `erratum`, `rebuttal`, `codebook`) o una colección completa de varios artículos:
 
 ```powershell
-# Windows (PowerShell) — con rutas relativas o absolutas (sin poner "." delante de C:\)
+# Windows (PowerShell)
 .\.venv\Scripts\python.exe scripts\audit_folder.py "<ruta\a\carpeta_del_paper>" --output "<ruta\de\salida>" --lang en
 
 # Reporte en español
 .\.venv\Scripts\python.exe scripts\audit_folder.py "<ruta\a\carpeta_del_paper>" --output "<ruta\de\salida>" --lang es
 
-# Ejemplo con ruta absoluta en Descargas
+# Ejemplo
 .\.venv\Scripts\python.exe scripts\audit_folder.py "C:\Users\Usuario\Downloads\paper_audit" --output "C:\Users\Usuario\Downloads\salida_paper" --lang es
 ```
 

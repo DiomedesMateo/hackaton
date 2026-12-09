@@ -155,8 +155,8 @@ Copia `.env.example` a `.env` en la raíz del proyecto (`Copy-Item .env.example 
 Ideal por su ventana de contexto de 1M de tokens, alta velocidad y costo `< $0.01` por paper. Deja `LLM_BASE_URL` y `LLM_*MODEL` comentados para usar los valores por defecto de Gemini (`gemini-3.5-flash-lite` + respaldo `gemini-3.1-flash-lite`).
 
 ```ini
-GEMINI_API_KEY=AIza_TU_CLAVE_DE_GOOGLE_AI_STUDIO
-LLM_API_KEY=
+GEMINI_API_KEY=
+LLM_API_KEY=TU_CLAVE_DE_GOOGLE_AI_STUDIO
 # LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
 # LLM_MODEL=gemini-3.5-flash-lite
 # LLM_STRONG_MODEL=gemini-3.5-flash-lite

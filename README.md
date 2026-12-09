@@ -108,20 +108,14 @@ cd C:\ruta\a\hackaton-main
 
 Las dependencias están sincronizadas en `pyproject.toml`, `uv.lock` y `requirements.txt` (**no** uses `pip install -e .`). Puedes instalarlas de dos formas:
 
-#### Opción A: Usando `uv` (recomendado, usa `uv.lock`)
-
-```powershell
-uv sync
-```
-
-#### Opción B: Usando `pip` estándar (`requirements.txt`)
+#### Opción A: Usando `pip` estándar (`requirements.txt`)
 
 **Windows (PowerShell):**
 
 ```powershell
-py -m venv .venv
+py -3.14 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -c "import tomllib, subprocess, sys; deps = tomllib.load(open('pyproject.toml','rb'))['project']['dependencies']; subprocess.check_call([sys.executable, '-m', 'pip', 'install', *deps])"
 ```
 
 **Linux / macOS (Bash/Zsh):**

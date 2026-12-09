@@ -65,6 +65,8 @@ py -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
+*(Note: if `.venv` was created with `uv`, it does not include `pip` by default — use `uv sync` / `uv pip install -r requirements.txt`, or run `.\.venv\Scripts\python.exe -m ensurepip --upgrade`.)*
+
 #### Option 3 — `pip` directly from `pyproject.toml` (do NOT run `pip install -e .`)
 
 **Linux / macOS:**
